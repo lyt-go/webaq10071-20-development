@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "verify:flow": "esbuild verify/flow.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=verify/.build/flow.mjs && node verify/.build/flow.mjs"
   },
   "dependencies": {
     "vue": "^3.4.21",

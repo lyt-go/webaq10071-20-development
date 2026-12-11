@@ -19,6 +19,10 @@ export type ModuleMeta = {
   actionTargets: Record<string, string>
   hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
   metrics: string[]
+  // 该模块在共享工作台挂载的专属面板：candidate=原候选回查面板，review=发布复核面板。
+  panel?: 'candidateLookup' | 'reviewDesk' | null
+  // 该模块清单是否提供「定位原次候选」入口（从最大绘制回查浏览器导航与资源）。
+  lookup?: boolean
 }
 
 export type PageResult = {

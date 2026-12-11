@@ -284,6 +284,134 @@ export function importFromJson(jsonStr: string): ImportResult {
   return result
 }
 
+// ========== LCP原候选回查与发布复核 ==========
+
+import {
+  buildAdoption,
+  canAdopt,
+  canRecheck,
+  canSignOut,
+  recheckReview,
+  REVIEW_ADOPTED,
+  REVIEW_OPEN,
+  REVIEW_SIGNED,
+} from '@/domain/review'
+import { lookupCandidates, navigationsByTag } from '@/domain/candidate'
+
+export interface CandidateLookupView {
+  pagePath: string
+  tag: string
+  candidates: EntryRow[]
+  navigations: string[]
+}
+
+// 从最大绘制定位原次候选：返回同页面同标签的全部原候选（含各自真实导航与资源）。
+// 纯本地读取，不发起任何新的素材请求。
+export function lookupLcpCandidates(pagePath: string, tag: string): CandidateLookupView {
+  return lookupCandidates(listRows('candidate'), pagePath, tag)
+}
+
+// 同标签回查：该元素标签在所有导航里实际对应的导航与资源。
+export function lookupTagNavigations(tag: string) {
+  return navigationsByTag(listRows('candidate'), tag)
+}
+
+function findRow(key: string, id: number): EntryRow | undefined {
+  return listRows(key).find((row) => Number(row.id) === id)
+}
+
+// 值班人领取复核：创建一张当前发布页面的复核单（未选定图片）。
+export function openReview(
+  pagePath: string,
+  tag: string,
+  values: Record<string, string> = {},
+): ActionResult {
+  const meta = moduleMeta('review')
+  const rows = listRows('review')
+  const id = Math.max(0, ...rows.map((row) => Number(row.id) || 0)) + 1
+  const entry: EntryRow = {
+    id,
+    ...Object.fromEntries(meta.fields.map((field) => [field, values[field]?.trim() ?? ''])),
+    页面路径: pagePath.trim(),
+    元素标签: tag.trim(),
+    复核状态: REVIEW_OPEN,
+    采用候选: '',
+    采用资源: '',
+    实际导航: '',
+    采用时刻: '',
+    阈值判定: '',
+    实测说明: '',
+    status: '待确认',
+    pending: true,
+    abnormal: false,
+  }
+  const errors = domainFor('review').validate(
+    Object.fromEntries(meta.fields.map((field) => [field, String(entry[field] ?? '')])),
+  )
+  if (errors.length) return { ok: false, message: `校验未通过：${errors.join('、')}` }
+  saveRows('review', [...rows, entry])
+  return { ok: true, message: `已领取${entry['页面路径']}的发布复核（编号${entry['登记编号'] || id}），待采用实测` }
+}
+
+// 采用一份可证实的实测候选：把资源、真实导航、阈值判断快照固化到复核单。
+export function adoptCandidate(reviewId: number, candidateId: number): ActionResult {
+  const reviews = listRows('review')
+  const index = reviews.findIndex((row) => Number(row.id) === reviewId)
+  if (index < 0) return { ok: false, message: `没有找到编号为 ${reviewId} 的发布复核` }
+  const review = reviews[index]
+  const candidate = findRow('candidate', candidateId)
+  const blocked = canAdopt(review, candidate)
+  if (blocked || !candidate) return { ok: false, message: blocked ?? '没有找到该原候选，无法采用' }
+  const snapshot = buildAdoption(candidate)
+  const next = [...reviews]
+  // 领取时未选定图片的复核单，在采用时把候选标签回填，保证之后可按同标签回查导航与资源。
+  next[index] = {
+    ...review,
+    ...snapshot,
+    元素标签: String(review['元素标签'] ?? '').trim()
+      ? review['元素标签']
+      : String(candidate['元素标签'] ?? ''),
+  }
+  saveRows('review', next)
+  return {
+    ok: true,
+    message: `已采用 ${snapshot.采用候选}（导航 ${snapshot.实际导航}），可签出意见`,
+  }
+}
+
+// 签出意见：复核单必须已采用一份有效实测；签出后快照不可变。
+export function signOutReview(reviewId: number): ActionResult {
+  const reviews = listRows('review')
+  const index = reviews.findIndex((row) => Number(row.id) === reviewId)
+  if (index < 0) return { ok: false, message: `没有找到编号为 ${reviewId} 的发布复核` }
+  const review = reviews[index]
+  const blocked = canSignOut(review)
+  if (blocked) return { ok: false, message: blocked }
+  const next = [...reviews]
+  next[index] = {
+    ...review,
+    复核状态: REVIEW_SIGNED,
+    status: '已确认',
+    pending: false,
+  }
+  saveRows('review', next)
+  return {
+    ok: true,
+    message: `意见已签出：采用 ${review['采用候选']}，导航 ${review['实际导航']}，${review['阈值判定']}`,
+  }
+}
+
+// 再次核对：只回查签出时固化的快照，不会为其他导航重新请求候选素材。
+export function recheckSignedReview(reviewId: number) {
+  const review = findRow('review', reviewId)
+  if (!review) {
+    return { ok: false, message: `没有找到编号为 ${reviewId} 的发布复核`, adopted: null }
+  }
+  const blocked = canRecheck(review)
+  if (blocked) return { ok: false, message: blocked, adopted: null }
+  return recheckReview(review)
+}
+
 // ========== 批量操作 ==========
 
 export function batchRunAction(key: string, action: string): { success: number; failed: number; message: string } {

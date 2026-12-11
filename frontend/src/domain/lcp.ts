@@ -4,8 +4,8 @@ export const MODULE = 'lcp'
 export const ENTITY = '最大绘制'
 export const NAME = '最大绘制'
 export const OPERATION_TERM = "记录LCP"
-export const FIELDS = ["元素标签", "呈现时刻", "加载来源", "登记编号", "负责人", "生效版本", "附注"]
-export const REQUIRED_FIELDS = ["元素标签", "呈现时刻", "加载来源"]
+export const FIELDS = ["元素标签", "页面路径", "呈现时刻", "加载来源", "登记编号", "负责人", "生效版本", "附注"]
+export const REQUIRED_FIELDS = ["元素标签", "页面路径", "呈现时刻", "加载来源"]
 export const STATUS_ORDER = ["草稿", "待确认", "已确认", "已撤回"]
 export const ACTION_RULES: Record<string, string> = {"记录LCP": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"}
 
@@ -26,6 +26,10 @@ export function validate(values: Record<string, string>): string[] {
   const element = values['元素标签']?.trim()
   if (element && element.length < 2) {
     errors.push('元素标签名称过短')
+  }
+  const pagePath = values['页面路径']?.trim()
+  if (pagePath && !pagePath.startsWith('/')) {
+    errors.push('页面路径需以/开头(如/home)')
   }
   return errors
 }

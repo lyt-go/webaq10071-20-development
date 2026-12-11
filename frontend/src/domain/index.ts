@@ -5,6 +5,8 @@ import * as ssl from './ssl'
 import * as ttfb from './ttfb'
 import * as fcp from './fcp'
 import * as lcp from './lcp'
+import * as candidate from './candidate'
+import * as review from './review'
 import * as fid from './fid'
 import * as tti from './tti'
 import * as slow from './slow'
@@ -25,6 +27,8 @@ const DOMAINS = {
   ttfb,
   fcp,
   lcp,
+  candidate,
+  review,
   fid,
   tti,
   slow,

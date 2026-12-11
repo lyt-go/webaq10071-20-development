@@ -42,6 +42,14 @@
       <p style="margin: 0; font-size: 13px;">{{ domainStatsText }}</p>
     </div>
 
+    <CandidateLookupPanel
+      v-if="meta.panel === 'candidateLookup'"
+      :initial-page="lookupPage"
+      :initial-tag="lookupTag"
+    />
+    <ReviewDeskPanel v-if="meta.panel === 'reviewDesk'" />
+    <CandidateLookupPanel v-if="meta.lookup" ref="lcpLookupPanel" :initial-page="lookupPage" :initial-tag="lookupTag" />
+
     <form class="filter-bar" @submit.prevent="reload">
       <label v-for="field in filterFields" :key="field" class="filter-item">
         <span>{{ field }}</span>
@@ -64,6 +72,15 @@
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
+            <button
+              v-if="meta.lookup"
+              class="link"
+              type="button"
+              :data-testid="`lookup-row-${row.id}`"
+              @click="locateFromRow(row)"
+            >
+              定位原候选
+            </button>
             <button
               v-for="action in meta.actions"
               :key="action"
@@ -120,6 +137,8 @@ import {
   resetModule,
   generateCrossModuleReport,
 } from '@/api/local-service'
+import CandidateLookupPanel from '@/components/CandidateLookupPanel.vue'
+import ReviewDeskPanel from '@/components/ReviewDeskPanel.vue'
 import type { EntryRow } from '@/data/types'
 import { domainFor } from '@/domain'
 
@@ -134,14 +153,47 @@ const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
 
-const stats = computed(() => [
-  { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
-  {
-    label: meta.metrics[2],
-    value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
-  },
-])
+// 最大绘制 → 原候选回查面板的查询条件，由清单行上的「定位原候选」入口带入。
+const lookupPage = ref('')
+const lookupTag = ref('')
+const lcpLookupPanel = ref<InstanceType<typeof CandidateLookupPanel> | null>(null)
+
+function locateFromRow(row: EntryRow) {
+  lookupPage.value = String(row['页面路径'] ?? '')
+  lookupTag.value = String(row['元素标签'] ?? '')
+  errorMessage.value = ''
+  // 等待面板按新 props 渲染后触发查询。
+  requestAnimationFrame(() => lcpLookupPanel.value?.runLookup())
+}
+
+const stats = computed(() => {
+  // 第一张卡片：总量；后两张优先按模块指标的业务含义统计，无法推断时回退到状态计数。
+  const byStatus = (status: string) => rows.value.filter((row) => String(row.status) === status).length
+  const byField = (field: string, value: string) =>
+    rows.value.filter((row) => String(row[field] ?? '') === value).length
+  if (meta.key === 'candidate') {
+    return [
+      { label: meta.metrics[0], value: rows.value.length },
+      { label: meta.metrics[1], value: byField('候选有效性', '有效') },
+      { label: meta.metrics[2], value: byField('候选有效性', '失效') },
+    ]
+  }
+  if (meta.key === 'review') {
+    return [
+      { label: meta.metrics[0], value: rows.value.length },
+      { label: meta.metrics[1], value: byField('复核状态', '待复核') + byField('复核状态', '已采用待签出') },
+      { label: meta.metrics[2], value: byField('复核状态', '已签出') },
+    ]
+  }
+  return [
+    { label: meta.metrics[0], value: total.value },
+    { label: meta.metrics[1], value: meta.statuses[1] ? byStatus(meta.statuses[1]) : 0 },
+    {
+      label: meta.metrics[2],
+      value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
+    },
+  ]
+})
 
 const domainStats = computed(() => {
   try {

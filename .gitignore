@@ -114,3 +114,6 @@ desktop.ini
 !**/.env.example
 !.env.example
 # END LOCAL BUILD EXCLUSIONS
+
+# 本地验证脚本打包产物
+/frontend/verify/.build/

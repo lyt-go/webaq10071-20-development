@@ -68,6 +68,8 @@ const navItems = [
   { label: "首字节时间", path: "/ttfb" },
   { label: "首次绘制", path: "/fcp" },
   { label: "最大绘制", path: "/lcp" },
+  { label: "LCP原候选", path: "/candidate" },
+  { label: "发布复核", path: "/review" },
   { label: "首次输入", path: "/fid" },
   { label: "交互就绪", path: "/tti" },
   { label: "慢资源", path: "/slow" },
